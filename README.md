@@ -13,7 +13,7 @@
 - **三線音樂**：程式即時合成的三線，旅程裡播該區的沖繩民謠或原創曲；地圖、扭蛋機、圖鑑共用一個佇列，去過的地區的曲子會加進來；音效也用三線、太鼓、三板
 - **用手玩扭蛋機**：拖福氣幣進投幣口、手指轉把手，玻璃罩裡的扭蛋會滾、會撞
 - **不識字也會玩**：每個畫面一顆會呼吸的主要按鈕，配圖示；第一關有手指示範怎麼拖積木
-- **大人設定**：第一次打開時選誰在玩（未滿 6 歲、6–11 歲、12 歲以上），決定提示和換題的多寡；玩久了提醒休息，還有進度備份碼，換裝置也能接著玩；可以清掉進度重新開始；贊助連結也只放在這裡
+- **大人設定**：第一次打開時選誰在玩（未滿 6 歲、6–11 歲、12 歲以上），決定提示和換題的多寡；玩久了提醒休息，還有進度備份碼，換裝置也能接著玩；可以清掉進度重新開始；匿名使用統計可以在這裡關掉；贊助連結也只放在這裡
 - **PWA**：可以加到主畫面，沒有網路也能玩
 
 線上試玩：<https://shisa-reunion.vercel.app>（iPad／iPhone 請用 Safari 打開 → 分享 → 加入主畫面）
@@ -40,6 +40,44 @@ pnpm build        # 產出 dist/（含 service worker）
 ```
 
 新增中文文字之後，執行 `pnpm fonts` 重建子集字型；改了會念出來的文字，執行 `pnpm voice` 重錄（旁白需要 `.env.local` 的 Azure 金鑰，西薩需要 Gemini 金鑰和 ffmpeg，見 `.env.example`；只重錄某一句用 `pnpm voice --again "<句子>"`）。漏跑的話單元測試會失敗。圖示改動後執行 `pnpm icons`。
+
+## 使用統計
+
+匿名、不用 cookie，送到工作室自架的 Umami「流域」（`AaronChuo/xiaokuang-watershed`），決策見 [ADR-0042](docs/adr/0042-anonymous-play-statistics.md)。
+
+- `public/gauge.js`（水尺）是流域 repo 的 `kit/gauge.js` 的複本，要改請改那邊再複製過來；網站代號寫在 `index.html`
+- 只在正式網址計數，預覽、本機與端對端測試不算；每筆都標上版本（Umami 的 tag）
+- 大人設定裡可以關掉（這台裝置之後都不送）；瀏覽器送出 Global Privacy Control 時一律不送
+- 自己的裝置不想算進去：用 `?notrack` 開一次遊戲（`?notrack=0` 恢復），效果和大人設定關掉一樣
+- 看數字：在流域跑 `node scripts/umami.mjs report shisa-reunion`，或登入流域
+
+畫面各算一次瀏覽：`/title` 開場畫面、`/map` 地圖、`/play` 關卡、`/gacha` 扭蛋機、`/dex` 圖鑑、`/house` 西薩的家、`/story` 開場故事。
+
+事件（欄位與值在 `src/stats/gauge.ts` 的 `Events`）：
+
+| 事件 | 什麼時候 | 欄位 |
+| --- | --- | --- |
+| `app_open` | 打開遊戲 | `age` 誰在玩（`little`／`kid`／`big`／還沒選 `none`）、`installed` 從主畫面打開 |
+| `title_go` | 開場畫面的按鈕 | `as`：`new` 開始／`back` 繼續 |
+| `age_pick` | 大人選了誰在玩 | `age`、`when`：`first` 第一次問／`change` 在大人設定改 |
+| `story_end` | 開場故事關上 | `how`：`play` 看完去玩／`close` 中途關掉、`page` 停在第幾頁 |
+| `run_start` | 出發 | `zone` 地區代號、`times` 這區已經走完幾次 |
+| `stop_start` | 到了一站（換題不算） | `zone`、`stop` 第幾站（1–5）、`age`、`blocks` 積木數、`wait` 等關卡產生多久（`0-0.3s`／`0.3-1s`／`1-3s`／`3s+`） |
+| `stop_clear` | 過關 | `zone`、`stop`、`age`、`took` 花多久（`0-30s`／`30-60s`／`1-2m`／`2-5m`／`5-10m`／`10m+`，只算這站在畫面上、遊戲在前景的時間）、`moves` 放了幾次、`undos` 上一步、`resets` 重來、`hints` 用掉的提示貝、`rerolls` 換題 |
+| `stop_leave` | 這站沒過就回地圖 | 同 `stop_clear` |
+| `run_end` | 走完一趟 | `zone`、`times` 這區走完幾次了、`opened` 開了幾個新地區 |
+| `capsule_get` | 扭蛋掉出來 | `series` 系列、`round` 第幾輪、`item` 西薩或擺飾的 id |
+| `capsule_keep` | 打開扭蛋之後 | `how`：`set_out` 出發／`wait` 等待／`keep` 先收著／`house` 放到家裡 |
+| `machine_up` | 扭蛋機升級到第 2 輪 | `series` |
+| `house_put` | 放進西薩的家 | `item` |
+| `read_aloud` | 按「念給我聽」 | `on` 在哪張卡（`intro`、`reveal`、`place`、`upgrade`……） |
+| `rest_remind` | 提醒休息 | `min` 設定的分鐘數 |
+| `audio_set` | 切換聲音 | `what`：`sound`／`music`、`on` |
+| `backup_save` | 備份進度 | `how`：`copy`／`file` |
+| `backup_load` | 還原進度 | — |
+| `start_over` | 重新開始 | — |
+| `update_take` | 按「更新」換新版本 | — |
+| `support` | 點贊助連結（流域各站共用的名字） | — |
 
 ## 版本
 
