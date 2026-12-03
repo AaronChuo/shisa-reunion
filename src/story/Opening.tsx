@@ -10,6 +10,7 @@ import { SHISA_HELLO, STORY, STORY_TITLE } from '../content/story';
 import { closeStory, toggleSound } from '../game/actions';
 import { nextZone } from '../screens/Home';
 import { getState, useGame } from '../state/store';
+import { track } from '../stats/gauge';
 import { Cta } from '../ui/Cta';
 
 // Scenes are drawn in a 400 × 300 box; the ground line is at y = 262.
@@ -327,6 +328,7 @@ export function Opening() {
     window.setTimeout(() => setReady(true), 900);
   };
   const finish = (go: boolean) => {
+    track('story_end', { how: go ? 'play' : 'close', page: page + 1 });
     stopSpeaking();
     closeStory(go, nextZone(getState().progress));
   };

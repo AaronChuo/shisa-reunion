@@ -2,6 +2,7 @@ import { speak } from '../audio/speech';
 import { AGES, type Age } from '../content/age';
 import { SHISA_REST } from '../content/story';
 import { freshProgress, getState, markTitleSeen, mut, type Progress } from '../state/store';
+import { track } from '../stats/gauge';
 import { goHome, openStory } from './actions';
 
 // The grown-ups' side of the game: who is playing, and a gentle reminder to rest after a while.
@@ -10,7 +11,8 @@ import { goHome, openStory } from './actions';
 let playMs = 0;
 
 /** A grown-up picks who is playing; the rest reminder follows the age until they change it */
-export function chooseAge(age: Age): void {
+export function chooseAge(age: Age, when: 'first' | 'change' = 'change'): void {
+  track('age_pick', { age, when });
   playMs = 0;
   mut((s) => {
     s.progress.age = age;
@@ -21,7 +23,7 @@ export function chooseAge(age: Age): void {
 
 /** The answer to the question asked the first time the game opens; a new player then sees the opening story */
 export function answerAge(age: Age): void {
-  chooseAge(age);
+  chooseAge(age, 'first');
   if (!getState().progress.seen.includes('story')) openStory();
 }
 
@@ -34,6 +36,7 @@ export function setRestMin(min: number | null): void {
 
 /** Replaces this device's progress with a backup's, once a grown-up has confirmed it; back to the map */
 export function restoreProgress(p: Progress): void {
+  track('backup_load');
   playMs = 0;
   mut((s) => {
     s.progress = p;
@@ -47,6 +50,7 @@ export function restoreProgress(p: Progress): void {
  * title screen; on the way in, the next player is asked who is playing and shown the story.
  */
 export function startOver(): void {
+  track('start_over');
   playMs = 0;
   goHome();
   mut((s) => {
@@ -85,6 +89,7 @@ export const restDue = (): boolean => {
 };
 
 function remind(): void {
+  track('rest_remind', { min: getState().progress.restMin ?? 0 });
   mut((s) => {
     s.ui.modal = { kind: 'rest' };
   });

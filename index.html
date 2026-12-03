@@ -12,6 +12,16 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/gensen-tw-400.woff2" as="font" type="font/woff2" crossorigin />
     <title>西薩搭搭路</title>
+    <!-- Anonymous play statistics (ADR-0042): the studio's counting kit, counted only on the production address; the game
+         sends each screen itself, and shisaStatsGate holds back every send once a grown-up has turned them off -->
+    <script
+      src="/gauge.js"
+      data-site="cabad4e4-93ca-4798-a274-9c1a3c04ca6e"
+      data-domains="shisa-reunion.vercel.app"
+      data-auto-pageview="false"
+      data-before-send="shisaStatsGate"
+      data-tag="%APP_VERSION%"
+    ></script>
   </head>
   <body>
     <div id="root"></div>

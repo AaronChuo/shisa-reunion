@@ -2,6 +2,7 @@ import { sfx } from '../audio/sfx';
 import { hasDecor, isDecor } from '../content/decor';
 import { backdrops, clampSpot, freeSpot, HOUSE_CAP } from '../content/house';
 import { getState, mut } from '../state/store';
+import { track } from '../stats/gauge';
 
 // 西薩的家: putting things in the yard, moving them, putting them away, and changing the picture behind the house
 
@@ -24,6 +25,7 @@ export function putInHouse(id: string, at?: { x: number; y: number }): boolean {
     const h = s.progress.house;
     h.placed.push({ id, ...(at ? clampSpot(id, at.x, at.y) : freeSpot(h.placed)) });
   });
+  track('house_put', { item: id });
   sfx.place(2);
   return true;
 }

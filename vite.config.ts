@@ -8,6 +8,8 @@ export default defineConfig({
   worker: { format: 'es' },
   plugins: [
     react(),
+    // The statistics tag every count with the version, so one version can be told from the next (ADR-0042)
+    { name: 'app-version-in-html', transformIndexHtml: (html) => html.replace('%APP_VERSION%', pkg.version) },
     VitePWA({
       // Ask before swapping versions so a reload never lands in the middle of a puzzle
       registerType: 'prompt',

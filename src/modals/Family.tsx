@@ -7,10 +7,12 @@ import { closeModal } from '../game/actions';
 import { ackRest, answerAge, chooseAge, openParents, restoreProgress, setRestMin, startOver } from '../game/family';
 import { decodeBackup, encodeBackup, summary } from '../state/backup';
 import { getState, type Progress, useGame } from '../state/store';
+import { privacySignal, setStatsSwitch, statsSwitch, track } from '../stats/gauge';
 import { Cta } from '../ui/Cta';
-import { Sheet } from './Sheet';
+import { Sheet, Switch } from './Sheet';
 
-// The grown-ups' corner: who is playing, the rest reminder, progress backups and a way to support the game, behind a
+// The grown-ups' corner: who is playing, the rest reminder, progress backups, the anonymous play statistics and a way
+// to support the game, behind a
 // button that has to be held, plus the two things the game shows a child because of them: the age question and the rest
 // reminder.
 
@@ -105,6 +107,40 @@ export function AgeAsk() {
 
 const restLabel = (m: number | null) => (m === null ? '不提醒' : `${m} 分鐘`);
 
+/** The anonymous play statistics: on unless a grown-up turns them off here; never on when the browser asks not to be tracked */
+function StatsSetting() {
+  const [on, setOn] = useState(statsSwitch);
+  const blocked = privacySignal();
+  return (
+    <div className="setting" id="stats">
+      <h3>使用統計</h3>
+      {blocked ? (
+        <p className="small" id="statsBlocked">
+          這個瀏覽器設定了「不要追蹤」（Global Privacy Control），所以不會送出任何統計。
+        </p>
+      ) : (
+        <div className="switches">
+          <Switch
+            id="statsSwitch"
+            on={on}
+            icon={<Icon name="chart" />}
+            label="匿名使用統計"
+            detail="玩到哪一站、花多久、用了幾次提示"
+            onToggle={() => {
+              setStatsSwitch(!on);
+              setOn(!on);
+            }}
+          />
+        </div>
+      )}
+      <p className="small">
+        用來看哪裡太難、哪裡沒人去，把遊戲改得更好玩。不用
+        cookie、不在裝置上存識別碼、不記名字，也不錄影；和一般網站統計一樣，會知道瀏覽器、裝置類型和大概的地區。
+      </p>
+    </div>
+  );
+}
+
 /** Who is playing, the rest reminder, progress backups, and supporting the game */
 export function ParentSettings() {
   const age = useGame((s) => s.progress.age);
@@ -163,11 +199,12 @@ export function ParentSettings() {
           </button>
         </div>
       </div>
+      <StatsSetting />
       <div className="setting" id="support">
         <h3>給大人的小角落</h3>
         <p className="small">西薩搭搭路免費、沒有廣告，也不會向孩子收錢。如果你和孩子玩得開心，歡迎請小狂喝杯咖啡，支持西薩去更多地方、認識更多夥伴。</p>
         <div className="btns">
-          <a className="iconBtn" id="supportLink" href={SUPPORT_URL} target="_blank" rel="noopener">
+          <a className="iconBtn" id="supportLink" href={SUPPORT_URL} target="_blank" rel="noopener" data-umami-event="support">
             <Icon name="cup" />
             <span>請小狂喝杯咖啡</span>
           </a>
@@ -225,6 +262,7 @@ function SaveBackup({ back }: { back: () => void }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
   const copy = () => {
+    track('backup_save', { how: 'copy' });
     navigator.clipboard?.writeText(code).then(
       () => setCopied(true),
       () => box.current?.select(),
@@ -232,6 +270,7 @@ function SaveBackup({ back }: { back: () => void }) {
   };
   // A file made only when asked for, and let go of right after
   const saveFile = () => {
+    track('backup_save', { how: 'file' });
     const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url;

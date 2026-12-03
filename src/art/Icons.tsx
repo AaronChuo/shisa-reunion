@@ -110,6 +110,13 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="16" cy="9.5" r="1.6" />
     </>
   ),
+  // Three bars of a chart, for the anonymous play statistics
+  chart: (
+    <>
+      <path d="M4 20h16" />
+      <path d="M7 16v-5M12 16V6M17 16v-8" strokeWidth={3} />
+    </>
+  ),
   // A capsule machine: the dome full of capsules on top of the coin box
   gacha: (
     <>

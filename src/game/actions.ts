@@ -9,6 +9,8 @@ import type { IntroKey } from '../content/text';
 import { learnedFor, openFor, planRun, STAGES, stageCfg, ZONES, zoneStars } from '../content/zones';
 import { canLift, DEFS, findRoute, fits, type Grid, makeGrid, type PathStep, type PieceType, placeKey, solve, stable, waterAt } from '../engine';
 import { type DexTab, getState, markTitleSeen, mut, type Run, type Screen } from '../state/store';
+import { track, waitRange } from '../stats/gauge';
+import { countOnStop, onStop, stopCleared, stopLeft } from '../stats/play';
 import { restBetweenStops } from './family';
 import { generateLevel, prepareLevel } from './generator';
 import { putInHouse } from './house';
@@ -86,6 +88,9 @@ export function go(screen: Screen): void {
 }
 
 export function goHome(): void {
+  const { ui, progress } = getState();
+  const r = progress.run;
+  if (ui.screen === 'play' && r?.phase === 'play' && r.level && !ui.busy) stopLeft(r);
   hush();
   mut((s) => {
     Object.assign(s.ui, { screen: 'home', modal: null, busy: false, walking: null, cheer: false, sel: -1, hint: null });
@@ -108,13 +113,16 @@ export function toggleSound(): void {
   mut((s) => {
     s.progress.sound = !s.progress.sound;
   });
-  if (getState().progress.sound) setTimeout(() => sfx.hello(), 60);
+  const on = getState().progress.sound;
+  track('audio_set', { what: 'sound', on });
+  if (on) setTimeout(() => sfx.hello(), 60);
 }
 
 export function toggleMusic(): void {
   mut((s) => {
     s.progress.music = !s.progress.music;
   });
+  track('audio_set', { what: 'music', on: getState().progress.music });
 }
 
 export function openAudioSettings(): void {
@@ -136,6 +144,7 @@ export function requestRun(zi: number): void {
 
 export function startRun(zi: number): void {
   const seed = Math.floor(Math.random() * 1e9);
+  track('run_start', { zone: ZONES[zi].id, times: getState().progress.clears[ZONES[zi].id] ?? 0 });
   mut((s) => {
     s.progress.run = {
       zone: ZONES[zi].id,
@@ -182,8 +191,14 @@ async function buildStage(): Promise<void> {
       }),
     180,
   );
+  const asked = performance.now();
   const lv = await generateLevel(cfg, stageSeed(r, r.si, r.rerolls));
   clearTimeout(loading);
+  // Arriving at a stop, not rerolling it
+  if (r.rerolls === 0) {
+    const age = getState().progress.age ?? 'none';
+    track('stop_start', { zone: r.zone, stop: r.si + 1, age, blocks: lv.inv.length, wait: waitRange(performance.now() - asked) });
+  }
   mut((s) => {
     const cur = s.progress.run;
     if (!cur) return;
@@ -196,6 +211,7 @@ async function buildStage(): Promise<void> {
 
 function enterStage(): void {
   saidHere.clear();
+  onStop(run());
   mut((s) => {
     Object.assign(s.ui, {
       screen: 'play',
@@ -348,6 +364,7 @@ export function place(k: number, t: PieceType, o: number, x: number, y: number, 
       s.progress.seen.push('coach');
     }
   });
+  countOnStop(run(), 'moves');
   hush();
   sfx.place(y);
   const after = gridNow();
@@ -378,6 +395,7 @@ export function undo(): void {
     r.moves = h.moves;
     Object.assign(s.ui, { hint: null, justPlaced: -1, sel: -1 });
   });
+  countOnStop(run(), 'undos');
   sfx.lift();
 }
 
@@ -393,6 +411,7 @@ export function reset(): void {
     r.moves = 0;
     Object.assign(s.ui, { hint: null, justPlaced: -1, sel: -1 });
   });
+  countOnStop(run(), 'resets');
   sfx.lift();
 }
 
@@ -434,6 +453,7 @@ export function walkDone(at: { x: number; y: number; flip: boolean }): void {
 }
 
 function onWin(): void {
+  stopCleared(run());
   const last = run().si === STAGES - 1;
   mut((s) => {
     const cur = s.progress.run;
@@ -487,6 +507,7 @@ function finishRun(): void {
   const unlocked = (r.opened ?? []).map((id) => ZONES.findIndex((Z) => Z.id === id)).filter((i) => i >= 0);
   // The zone's second and third journeys each bring one more of its postcards
   const times = getState().progress.clears[r.zone] ?? 0;
+  track('run_end', { zone: r.zone, times, opened: unlocked.length });
   const card = times === 2 || times === 3 ? times - 1 : null;
   mut((s) => {
     s.progress.run = null;
@@ -531,6 +552,7 @@ export function hint(free = false): void {
       if (s.progress.run) s.progress.run.shell -= cost;
       s.ui.hint = { type: 'lift', pi };
     });
+    if (cost) countOnStop(r, 'hints');
     say(LIFT_FIRST, 2400, true);
     return;
   }
@@ -547,6 +569,7 @@ export function hint(free = false): void {
     if (k >= 0) cur.orient[k] = p.o;
     s.ui.hint = { type: 'put', p, k };
   });
+  if (cost) countOnStop(r, 'hints');
   say(putLine(p.t), 2600, true);
 }
 
@@ -560,6 +583,7 @@ export function reroll(): void {
     if (r.conch !== null) r.conch -= 1;
     r.rerolls += 1;
   });
+  countOnStop(run(), 'rerolls');
   sfx.pop();
   void buildStage();
 }
@@ -604,8 +628,10 @@ export function releaseCapsule(color: string): string | null {
   const { series, price } = machine();
   const { owned, decor, tokens } = st.progress;
   if (st.ui.pull !== 'ready' || tokens < price) return null;
-  const got = roundOf(series, st.progress) === 1 ? drawFromSeries(series, owned)?.id : drawDecor(series, decor)?.id;
+  const round = roundOf(series, st.progress);
+  const got = round === 1 ? drawFromSeries(series, owned)?.id : drawDecor(series, decor)?.id;
   if (!got) return null;
+  track('capsule_get', { series, round, item: got });
   mut((s) => {
     s.progress.tokens -= price;
     if (isDecor(got)) s.progress.decor.push(got);
@@ -649,6 +675,7 @@ const closeReveal = () =>
 /** After a capsule opens: keep the new shisa (null), or put it in the pair right away to set out (0) or wait (1) */
 export function finishReveal(role: 0 | 1 | null): void {
   const id = getState().ui.pulled;
+  track('capsule_keep', { how: role === 0 ? 'set_out' : role === 1 ? 'wait' : 'keep' });
   closeReveal();
   if (role !== null && id) chooseRole(id, role);
   maybeUpgrade();
@@ -657,6 +684,7 @@ export function finishReveal(role: 0 | 1 | null): void {
 /** 「放到家裡」 on a decoration out of a capsule: it hops into the yard and the house opens */
 export function sendToHouse(): void {
   const id = getState().ui.pulled;
+  track('capsule_keep', { how: 'house' });
   closeReveal();
   if (!id) return;
   const placed = putInHouse(id);
@@ -678,6 +706,7 @@ export function maybeUpgrade(): void {
     s.ui.modal = { kind: 'upgrade', series };
     s.progress.seen.push(upgradeSeen(series));
   });
+  track('machine_up', { series });
   sfx.win();
 }
 
@@ -725,6 +754,8 @@ export function setOffFrom(zi: number): void {
 // ---------- the opening story ----------
 /** The title screen's button: on to the map, where a new player is asked who is playing and then shown the story */
 export function enterGame(): void {
+  // The title says 繼續 to someone who has played here before (seen the story), 開始 to a new player
+  track('title_go', { as: getState().progress.seen.includes('story') ? 'back' : 'new' });
   markTitleSeen();
   goHome();
   const p = getState().progress;

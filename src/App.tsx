@@ -15,6 +15,7 @@ import { House } from './screens/House';
 import { Play } from './screens/Play';
 import { Title } from './screens/Title';
 import { type GameState, getState, useGame } from './state/store';
+import { installStats } from './stats/play';
 import { Opening } from './story/Opening';
 
 /** What plays for what is on screen: the current zone's song on a journey, the queue everywhere else */
@@ -32,6 +33,7 @@ export function App() {
   useEffect(() => installMusic(), []);
   useEffect(() => installSpeechUnlock(), []);
   useEffect(() => installPlayClock(), []);
+  useEffect(() => installStats(), []);
   // The first time the game opens, a grown-up says who is playing (answerAge then plays the story); once that is
   // known, the story introduces the two shisa. Both wait for the title screen (enterGame), unless this visit is past it.
   useEffect(() => {

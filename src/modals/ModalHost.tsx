@@ -29,14 +29,25 @@ import {
 import { DecorArt, DecorIcon } from '../house/DecorArt';
 import { HouseArt, SkyArt } from '../house/HouseArt';
 import { PostcardPicture } from '../places/PostcardPicture';
-import { type Modal, useGame } from '../state/store';
+import { getState, type Modal, useGame } from '../state/store';
+import { track } from '../stats/gauge';
 import { Cta } from '../ui/Cta';
 import { AgeAsk, ParentSettings, ParentsButton, RestReminder } from './Family';
 import { Sheet, Switch } from './Sheet';
 
+/** 念給我聽 that also counts, by the card it is on, each time it starts reading */
+function useCountedReadAloud(text: string) {
+  const aloud = useReadAloud(text);
+  const toggle = () => {
+    if (!aloud.speaking) track('read_aloud', { on: getState().ui.modal?.kind ?? 'none' });
+    aloud.toggle();
+  };
+  return { ...aloud, toggle };
+}
+
 /** A story paragraph with a "念給我聽" button that reads it aloud */
 function Story({ text }: { text: string }) {
-  const { supported, speaking, toggle } = useReadAloud(text);
+  const { supported, speaking, toggle } = useCountedReadAloud(text);
   return (
     <div className="tale">
       <p>{text}</p>
@@ -259,7 +270,7 @@ function Reveal({ id, seriesId, color }: { id: string; seriesId: string; color: 
 
 /** A question for children who can't read yet: the words, and a button that reads them out */
 function AskAloud({ text }: { text: string }) {
-  const { supported, speaking, toggle } = useReadAloud(text);
+  const { supported, speaking, toggle } = useCountedReadAloud(text);
   return (
     <p className="askAloud">
       {supported && (
