@@ -34,8 +34,9 @@ const CASES: Case[] = [
 // The bound behind 逆築's and drawing's early outs has to be safe: whenever it says a tray cannot join the road, the
 // solver must find no road with it either (through the stone gate, when there is one: a road around it would not count).
 // A pool turned down for its best blocks turns down every tray drawn from it, so checking trays covers 逆築 too.
+// The solver needs up to four minutes for the slowest case on a CI runner, hence the timeout.
 describe('shortfall', () => {
-  it.each(CASES)('never turns down a tray the solver finds a road with: %s stop %i %j', { timeout: 60000 }, (id, si, els, over) => {
+  it.each(CASES)('never turns down a tray the solver finds a road with: %s stop %i %j', { timeout: 300000 }, (id, si, els, over) => {
     const cfg = { ...stageCfg(zi(id), si, els), ...over };
     const r = rng(zi(id) * 131 + si * 17 + els.length);
     let turnedDown = 0;
